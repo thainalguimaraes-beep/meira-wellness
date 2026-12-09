@@ -1,0 +1,18 @@
+{
+  "name": "Meira Wellness",
+  "short_name": "Meira Wellness",
+  "start_url": "/meira-wellness/",
+  "scope": "/meira-wellness/",
+  "display": "standalone",
+  "background_color": "#F3E9D7",
+  "theme_color": "#F3E9D7",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' fill='%23F3E9D7'/%3E%3Cpath d='M25 52V24l35 26 35-26v28' fill='none' stroke='%237A553A' stroke-width='9' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M25 68v28l35-26 35 26V68' fill='none' stroke='%233B2A22' stroke-width='9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
