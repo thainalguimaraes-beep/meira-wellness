@@ -36,6 +36,9 @@
       document.getElementById('app-icon').href = url;
       document.getElementById('fav-icon').href = url;
     })();
+    if ('serviceWorker' in navigator) {
+     navigator.serviceWorker.register('sw.js');
+   }
   </script>
 </body>
 </html>
