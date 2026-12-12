@@ -74,6 +74,7 @@ button{font-family:inherit;cursor:pointer}
 /* Topo & Logo */
 .top{
   position:sticky;top:0;z-index:25;
+  padding-top:env(safe-area-inset-top, 0px);
   background:rgba(243, 233, 215, 0.94);
   backdrop-filter:blur(10px);
   border-bottom:1.5px solid var(--capuccino);
@@ -258,7 +259,7 @@ textarea{resize:vertical;min-height:90px}
 .folder-meta b{display:block;font-size:16px;color:var(--ink)}
 .folder-meta > span{display:block;font-size:13px;color:var(--mut);margin-top:2px}
 .folder-dates{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-
+.folder-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .ficha-bar{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:16px;-webkit-overflow-scrolling:touch}
 .ficha-pill{
   border:1.5px solid var(--line);background:#fff;color:var(--mut);
@@ -344,10 +345,10 @@ textarea{resize:vertical;min-height:90px}
 .b-or{background:var(--mocha)} .b-bl{background:var(--agua)}
 
 .cal-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
-.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
 .wd{text-align:center;font-size:11px;font-weight:700;color:var(--mut);padding:4px 0;text-transform:uppercase}
 .cd{
-  aspect-ratio:1;border-radius:13px;border:1.5px solid var(--line);background:#fff;
+  aspect-ratio:1;min-width:0;border-radius:13px;border:1.5px solid var(--line);background:#fff;
   display:flex;flex-direction:column;align-items:center;justify-content:center;
   font-weight:700;font-size:13px;color:var(--ink);transition:.12s;padding:0;
 }
@@ -518,8 +519,28 @@ textarea{resize:vertical;min-height:90px}
 .lightbox img{max-width:95vw;max-height:85vh;border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
 
 @media(max-width:640px){
-  h1{font-size:27px} h2{font-size:22px}
+  h1{font-size:26px} h2{font-size:21px}
+  .card{padding:16px}
+  .top-in{height:60px;gap:6px}
+  .wm b{font-size:20px}
+  .wm span{font-size:8.5px;letter-spacing:.26em}
+  .profile-pill{max-width:132px;padding:4px 10px 4px 5px;font-size:12.5px}
+  .tabs{padding:4px;gap:4px}
+  .tab{padding:9px 11px;font-size:13px}
   .grid2,.row2,.ex-row,.zones,.func-row{grid-template-columns:1fr}
+  .form-g{grid-template-columns:1fr}
+  .form-g .field{grid-column:auto!important}
+  input[type="date"]{max-width:100%;min-width:0}
+  .folder-card{flex-direction:column;align-items:stretch;padding:15px}
+  .folder-info{width:100%;flex:none;align-items:flex-start}
+  .folder-dates .tag{border-radius:10px;line-height:1.25}
+  .folder-actions{width:100%;padding-top:10px;border-top:1px solid var(--line)}
+  .folder-actions .btn{flex:1;min-width:0}
+  .cal{gap:4px}
+  .cd{border-radius:10px;font-size:12px}
+  .stats{gap:6px}
+  .stat{padding:10px 6px}
+  .stat b{font-size:22px}
   .avt{grid-template-columns:1fr 1fr;gap:8px}
   .avt button{grid-column:span 2}
   .search{max-width:none;width:100%}
@@ -1719,7 +1740,7 @@ function rTreinos(){
             '<div class="folder-dates">' + datas.join('') + fichasTags + '</div>' +
           '</div>' +
         '</div>' +
-        '<button type="button" class="btn ghost sm" data-a="sel-pasta" data-id="' + esc(p.id) + '">Abrir pasta →</button>' +
+        '<div class="folder-actions"><button type="button" class="btn ghost sm" data-a="sel-pasta" data-id="' + esc(p.id) + '">Abrir pasta →</button></div>' +
       '</div>';
     }).join('');
   }
@@ -1993,7 +2014,7 @@ function bibList(){
           '<div class="folder-dates">' + (m.fichas || []).map(f => '<span class="tag soft">' + esc(f.nome) + '</span>').join('') + '</div>' +
         '</div>' +
       '</div>' +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '<div class="folder-actions">' +
         '<button type="button" class="btn sm" data-a="bib-atribuir" data-id="' + esc(m.id) + '">Atribuir a aluno</button>' +
         '<button type="button" class="btn ghost sm" data-a="bib-editar" data-id="' + esc(m.id) + '">Editar</button>' +
         '<button type="button" class="btn ghost sm" data-a="bib-excluir" data-id="' + esc(m.id) + '">Excluir</button>' +
@@ -2391,7 +2412,7 @@ function adPastasHTML(){
           '<div class="folder-dates">' + datas.join('') + fichasTags + '</div>' +
         '</div>' +
       '</div>' +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap" onclick="event.stopPropagation()">' +
+      '<div class="folder-actions" onclick="event.stopPropagation()">' +
         '<button type="button" class="btn ghost sm" data-a="pasta-abrir" data-id="' + esc(p.id) + '">Abrir pasta</button>' +
         '<button type="button" class="btn ghost sm" data-a="pasta-pdf" data-id="' + esc(p.id) + '">PDF</button>' +
         '<button type="button" class="btn ghost sm" data-a="pasta-excluir" data-id="' + esc(p.id) + '">Excluir</button>' +
