@@ -3,14 +3,10 @@
  * MEIRA WELLNESS — BACKEND COMPLETO (GOOGLE APPS SCRIPT)
  * ============================================================================
  * Cole TODO este conteúdo no arquivo Código.gs do seu projeto Apps Script.
- * Todas as abas da planilha são criadas automaticamente no primeiro uso.
  */
 
-// E-mail da educadora física (admin). Exclusivamente este e-mail terá acesso de educadora.
 const EMAIL_EDUCADORA = 'smeirajulia@gmail.com';
-// Opcional: se já tiver uma planilha existente, cole o ID dela entre as aspas (ex: '1abc...').
-// Se deixar vazio '', o sistema cria uma planilha automaticamente no seu Google Drive.
-const SPREADSHEET_ID = '';
+const SPREADSHEET_ID = '1bHhRVnT4ytS4zF1G0lPSSRR4N3qgIticl5NS1AYKQNo';
 
 const PERGUNTAS_ANAMNESE = [
   'Qual é o seu principal objetivo com os treinos?',
@@ -42,9 +38,6 @@ const PERGUNTAS_PARQ = [
 
 const DIAS_SEMANA = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
 
-/**
- * Ponto de entrada do Web App
- */
 function doGet(e) {
   return HtmlService.createHtmlOutputFromFile('Index')
     .setTitle('Meira Wellness')
@@ -100,7 +93,7 @@ function _fmtDataBR(iso) {
 }
 
 /* ============================================================================
- * AUTENTICAÇÃO POR SENHA (SHA-256 + SALT) & SESSÕES
+ * AUTENTICAÇÃO POR SENHA (SHA-256 + SALT) & SESSÕES (30 DIAS)
  * ============================================================================ */
 
 function _hashSenha(senha, salt) {
@@ -148,13 +141,21 @@ function _emitirSessaoAutenticada(email, manterConectado) {
   var dias = manterConectado ? 30 : 1;
   var expira = Date.now() + dias * 24 * 60 * 60 * 1000;
   var sh = _aba('Sessoes', ['token', 'email', 'expira'], true);
-  sh.appendRow([token, email, expira]);
+  var dados = sh.getDataRange().getValues();
+  var agora = Date.now();
+  for (var i = dados.length - 1; i >= 1; i--) {
+    var expRow = Number(dados[i][2]) || 0;
+    if (expRow > 0 && expRow < agora) {
+      sh.deleteRow(i + 1);
+    }
+  }
+  sh.appendRow([token, email, String(expira)]);
 
   var resSessao = obterSessao(token);
   if (!resSessao || !resSessao.ok) {
     return { ok: false, erro: 'Falha ao montar sessão do usuário.' };
   }
-  return { ok: true, data: { token: token, sessao: resSessao.data } };
+  return { ok: true, data: { token: token, sessao: resSessao.data, expira: expira } };
 }
 
 function _validarSessao(token) {
@@ -163,7 +164,7 @@ function _validarSessao(token) {
   var dados = sh.getDataRange().getValues();
   var agora = Date.now();
   for (var i = dados.length - 1; i >= 1; i--) {
-    if (String(dados[i][0]) === String(token)) {
+    if (String(dados[i][0]).trim() === String(token).trim()) {
       var expira = Number(dados[i][2]) || 0;
       if (expira < agora) {
         sh.deleteRow(i + 1);
@@ -271,9 +272,6 @@ function definirPrimeiraSenha(email, novaSenha, manterConectado) {
   }
 }
 
-/**
- * Código OTP usado exclusivamente para recuperação de senha esquecida
- */
 function solicitarCodigo(email) {
   try {
     email = String(email || '').trim().toLowerCase();
@@ -356,7 +354,7 @@ function adminLimparSenhaAluno(token, emailAluno) {
 }
 
 /* ============================================================================
- * PERFIL, CADASTRO E ANAMNESE
+ * CADASTRO, PERFIL, ANAMNESE E PAR-Q
  * ============================================================================ */
 
 function _buscarAdminPerfil(email) {
@@ -366,14 +364,14 @@ function _buscarAdminPerfil(email) {
     if (String(dados[i][0]).trim().toLowerCase() === email) {
       return {
         email: email,
-        nome: String(dados[i][1] || 'Educadora'),
-        apelido: String(dados[i][2] || ''),
+        nome: String(dados[i][1] || 'Júlia Meira'),
+        apelido: String(dados[i][2] || 'Júlia'),
         bio: String(dados[i][3] || ''),
         foto: String(dados[i][4] || '')
       };
     }
   }
-  return { email: email, nome: 'Educadora', apelido: '', bio: '', foto: '' };
+  return { email: email, nome: 'Júlia Meira', apelido: 'Júlia', bio: '', foto: '' };
 }
 
 function _buscarAluno(email) {
@@ -403,14 +401,13 @@ function cadastrarAluno(token, dados) {
     var apelido = String(dados.apelido || '').trim();
     var idade = Number(dados.idade) || 0;
     var sexo = dados.sexo === 'M' ? 'M' : 'F';
-    if (!nome || idade < 10 || idade > 100) {
-      return { ok: false, erro: 'Preencha corretamente seu nome e idade.' };
-    }
+    if (!nome) return { ok: false, erro: 'Informe seu nome completo.' };
+    if (idade < 10 || idade > 110) return { ok: false, erro: 'Informe uma idade válida.' };
 
     var sh = _aba('Alunos', ['email', 'nome', 'apelido', 'idade', 'sexo', 'bio', 'foto', 'criadoEm']);
-    var ex = _buscarAluno(auth.email);
-    if (ex) {
-      sh.getRange(ex.row, 2, 1, 4).setValues([[nome, apelido, idade, sexo]]);
+    var existente = _buscarAluno(auth.email);
+    if (existente) {
+      sh.getRange(existente.row, 2, 1, 4).setValues([[nome, apelido, idade, sexo]]);
     } else {
       sh.appendRow([auth.email, nome, apelido, idade, sexo, '', '', new Date().toISOString()]);
     }
@@ -492,10 +489,6 @@ function salvarAnamnese(token, respostas) {
   }
 }
 
-/* ============================================================================
- * PAR-Q (PRONTIDÃO PARA ATIVIDADE FÍSICA)
- * ============================================================================ */
-
 function _buscarParq(email) {
   var sh = _aba('Parq', ['email', 'data', 'temSim', 'respostasJson']);
   var dados = sh.getDataRange().getValues();
@@ -548,11 +541,37 @@ function salvarParq(token, respostas) {
 }
 
 /* ============================================================================
- * TREINOS
+ * PASTAS DE TREINO (FICHAS PERSONALIZADAS) & BIBLIOTECA DE TREINOS
  * ============================================================================ */
 
-function _listarTreinosAluno(email) {
-  var sh = _aba('Treinos', ['email', 'dia', 'ordem', 'exercicio', 'series', 'descanso', 'obs', 'foto', 'video']);
+function _normalizarFichas(fichas) {
+  if (!Array.isArray(fichas)) return [];
+  return fichas.map(function(f, idx) {
+    var exs = Array.isArray(f.exercicios) ? f.exercicios : [];
+    var exLimpos = exs.filter(function(x) {
+      return String(x.exercicio || '').trim() !== '';
+    }).map(function(x) {
+      return {
+        exercicio: String(x.exercicio || '').trim(),
+        series: String(x.series || '').trim(),
+        descanso: String(x.descanso || '').trim(),
+        obs: String(x.obs || '').trim(),
+        foto: String(x.foto || ''),
+        video: String(x.video || '').trim()
+      };
+    });
+    return {
+      id: f.id || Utilities.getUuid(),
+      nome: String(f.nome || ('Treino ' + String.fromCharCode(65 + idx))).trim(),
+      exercicios: exLimpos
+    };
+  });
+}
+
+function _listarTreinosAlunoLegado(email) {
+  var ss = _ss();
+  var sh = ss.getSheetByName('Treinos');
+  if (!sh) return [];
   var dados = sh.getDataRange().getValues();
   var out = [];
   for (var i = 1; i < dados.length; i++) {
@@ -573,48 +592,208 @@ function _listarTreinosAluno(email) {
   return out;
 }
 
+function _listarPastasAluno(email) {
+  var sh = _aba('PastasTreino', ['id', 'email', 'nome', 'dataInicio', 'dataFim', 'fichasJson', 'criadoEm']);
+  var dados = sh.getDataRange().getValues();
+  var out = [];
+  for (var i = 1; i < dados.length; i++) {
+    if (String(dados[i][1]).trim().toLowerCase() === email) {
+      var fichas = [];
+      try { fichas = JSON.parse(dados[i][5]); } catch (e) {}
+      var dtIni = dados[i][3] instanceof Date
+        ? Utilities.formatDate(dados[i][3], Session.getScriptTimeZone(), 'yyyy-MM-dd')
+        : String(dados[i][3] || '').slice(0, 10);
+      var dtFim = dados[i][4] instanceof Date
+        ? Utilities.formatDate(dados[i][4], Session.getScriptTimeZone(), 'yyyy-MM-dd')
+        : String(dados[i][4] || '').slice(0, 10);
+      out.push({
+        id: String(dados[i][0]),
+        email: email,
+        nome: String(dados[i][2] || 'Treino'),
+        dataInicio: dtIni,
+        dataFim: dtFim,
+        fichas: _normalizarFichas(fichas)
+      });
+    }
+  }
+
+  if (!out.length) {
+    var antigos = _listarTreinosAlunoLegado(email);
+    if (antigos.length) {
+      var porDia = {};
+      antigos.forEach(function(t) {
+        if (!porDia[t.dia]) porDia[t.dia] = [];
+        porDia[t.dia].push({
+          exercicio: t.exercicio,
+          series: t.series,
+          descanso: t.descanso,
+          obs: t.obs,
+          foto: t.foto || '',
+          video: t.video || ''
+        });
+      });
+      var fichasMigradas = [];
+      DIAS_SEMANA.forEach(function(d) {
+        if (porDia[d] && porDia[d].length) {
+          fichasMigradas.push({ id: Utilities.getUuid(), nome: d, exercicios: porDia[d] });
+        }
+      });
+      if (fichasMigradas.length) {
+        out.push({
+          id: 'legado_' + email,
+          email: email,
+          nome: 'Plano de Treino Atual',
+          dataInicio: '',
+          dataFim: '',
+          fichas: fichasMigradas
+        });
+      }
+    }
+  }
+
+  out.sort(function(a, b) {
+    return String(b.dataInicio || '').localeCompare(String(a.dataInicio || ''));
+  });
+  return out;
+}
+
 function meusTreinos(token) {
   try {
     var auth = _validarSessao(token);
-    return { ok: true, data: _listarTreinosAluno(auth.email) };
+    var todas = _listarPastasAluno(auth.email);
+    var hoje = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+    var vigentes = todas.filter(function(p) {
+      return !p.dataFim || p.dataFim >= hoje;
+    });
+    return { ok: true, data: vigentes };
   } catch (e) {
     return { ok: false, erro: e.message };
   }
 }
 
-function salvarTreinoDia(token, emailAluno, dia, lista) {
+function salvarPastaAluno(token, emailAluno, pasta) {
   try {
     var auth = _validarSessao(token);
     if (!auth.admin) return { ok: false, erro: 'Acesso restrito à educadora.' };
     emailAluno = String(emailAluno || '').trim().toLowerCase();
-    dia = String(dia || '').trim();
-    if (DIAS_SEMANA.indexOf(dia) < 0) return { ok: false, erro: 'Dia inválido.' };
+    var nome = String(pasta.nome || '').trim();
+    if (!nome) return { ok: false, erro: 'Informe o nome da pasta de treino.' };
 
-    var sh = _aba('Treinos', ['email', 'dia', 'ordem', 'exercicio', 'series', 'descanso', 'obs', 'foto', 'video']);
+    var id = pasta.id && String(pasta.id).indexOf('legado_') !== 0 ? String(pasta.id) : Utilities.getUuid();
+    var dataInicio = String(pasta.dataInicio || '').slice(0, 10);
+    var dataFim = String(pasta.dataFim || '').slice(0, 10);
+    var fichas = _normalizarFichas(pasta.fichas || []);
+
+    var sh = _aba('PastasTreino', ['id', 'email', 'nome', 'dataInicio', 'dataFim', 'fichasJson', 'criadoEm']);
+    var dados = sh.getDataRange().getValues();
+    var row = -1;
+    for (var i = 1; i < dados.length; i++) {
+      if (String(dados[i][0]) === id && String(dados[i][1]).trim().toLowerCase() === emailAluno) {
+        row = i + 1;
+        break;
+      }
+    }
+    if (row > 0) {
+      sh.getRange(row, 3, 1, 4).setValues([[nome, dataInicio, dataFim, JSON.stringify(fichas)]]);
+    } else {
+      sh.appendRow([id, emailAluno, nome, dataInicio, dataFim, JSON.stringify(fichas), new Date().toISOString()]);
+    }
+
+    return { ok: true, data: _listarPastasAluno(emailAluno) };
+  } catch (e) {
+    return { ok: false, erro: e.message };
+  }
+}
+
+function excluirPastaAluno(token, emailAluno, idPasta) {
+  try {
+    var auth = _validarSessao(token);
+    if (!auth.admin) return { ok: false, erro: 'Acesso restrito à educadora.' };
+    emailAluno = String(emailAluno || '').trim().toLowerCase();
+    var sh = _aba('PastasTreino', ['id', 'email', 'nome', 'dataInicio', 'dataFim', 'fichasJson', 'criadoEm']);
     var dados = sh.getDataRange().getValues();
     for (var i = dados.length - 1; i >= 1; i--) {
-      if (String(dados[i][0]).trim().toLowerCase() === emailAluno && String(dados[i][1]).trim() === dia) {
+      if (String(dados[i][0]) === String(idPasta) && String(dados[i][1]).trim().toLowerCase() === emailAluno) {
         sh.deleteRow(i + 1);
       }
     }
+    return { ok: true, data: _listarPastasAluno(emailAluno) };
+  } catch (e) {
+    return { ok: false, erro: e.message };
+  }
+}
 
-    var salvos = [];
-    (lista || []).forEach(function(item, idx) {
-      var ex = String(item.exercicio || '').trim();
-      if (!ex) return;
-      var reg = {
-        exercicio: ex,
-        series: String(item.series || '').trim(),
-        descanso: String(item.descanso || '').trim(),
-        obs: String(item.obs || '').trim(),
-        foto: String(item.foto || ''),
-        video: String(item.video || '').trim()
-      };
-      sh.appendRow([emailAluno, dia, idx + 1, reg.exercicio, reg.series, reg.descanso, reg.obs, reg.foto, reg.video]);
-      salvos.push(reg);
+function _listarBiblioteca() {
+  var sh = _aba('BibliotecaTreinos', ['id', 'nome', 'descricao', 'fichasJson', 'atualizadoEm']);
+  var dados = sh.getDataRange().getValues();
+  var out = [];
+  for (var i = 1; i < dados.length; i++) {
+    var fichas = [];
+    try { fichas = JSON.parse(dados[i][3]); } catch (e) {}
+    out.push({
+      id: String(dados[i][0]),
+      nome: String(dados[i][1] || 'Modelo de Treino'),
+      descricao: String(dados[i][2] || ''),
+      fichas: _normalizarFichas(fichas),
+      atualizadoEm: String(dados[i][4] || '')
     });
+  }
+  return out;
+}
 
-    return { ok: true, data: salvos };
+function listarBiblioteca(token) {
+  try {
+    var auth = _validarSessao(token);
+    if (!auth.admin) return { ok: false, erro: 'Acesso restrito à educadora.' };
+    return { ok: true, data: _listarBiblioteca() };
+  } catch (e) {
+    return { ok: false, erro: e.message };
+  }
+}
+
+function salvarPastaBiblioteca(token, modelo) {
+  try {
+    var auth = _validarSessao(token);
+    if (!auth.admin) return { ok: false, erro: 'Acesso restrito à educadora.' };
+    var nome = String(modelo.nome || '').trim();
+    if (!nome) return { ok: false, erro: 'Informe o nome da pasta na biblioteca.' };
+    var descricao = String(modelo.descricao || '').trim();
+    var id = modelo.id ? String(modelo.id) : Utilities.getUuid();
+    var fichas = _normalizarFichas(modelo.fichas || []);
+    var agora = new Date().toISOString();
+
+    var sh = _aba('BibliotecaTreinos', ['id', 'nome', 'descricao', 'fichasJson', 'atualizadoEm']);
+    var dados = sh.getDataRange().getValues();
+    var row = -1;
+    for (var i = 1; i < dados.length; i++) {
+      if (String(dados[i][0]) === id) {
+        row = i + 1;
+        break;
+      }
+    }
+    if (row > 0) {
+      sh.getRange(row, 2, 1, 4).setValues([[nome, descricao, JSON.stringify(fichas), agora]]);
+    } else {
+      sh.appendRow([id, nome, descricao, JSON.stringify(fichas), agora]);
+    }
+    return { ok: true, data: _listarBiblioteca() };
+  } catch (e) {
+    return { ok: false, erro: e.message };
+  }
+}
+
+function excluirPastaBiblioteca(token, idModelo) {
+  try {
+    var auth = _validarSessao(token);
+    if (!auth.admin) return { ok: false, erro: 'Acesso restrito à educadora.' };
+    var sh = _aba('BibliotecaTreinos', ['id', 'nome', 'descricao', 'fichasJson', 'atualizadoEm']);
+    var dados = sh.getDataRange().getValues();
+    for (var i = dados.length - 1; i >= 1; i--) {
+      if (String(dados[i][0]) === String(idModelo)) {
+        sh.deleteRow(i + 1);
+      }
+    }
+    return { ok: true, data: _listarBiblioteca() };
   } catch (e) {
     return { ok: false, erro: e.message };
   }
@@ -711,7 +890,7 @@ function salvarCheckin(token, data, status) {
 }
 
 /* ============================================================================
- * AVALIAÇÕES FÍSICAS (ACSM) E POSTURAIS (PAP)
+ * AVALIAÇÕES FÍSICAS (ACSM), TESTE ERGOMÉTRICO E POSTURAL (PAP)
  * ============================================================================ */
 
 function _processarAvaliacaoACSM(av, idade, sexo) {
@@ -787,6 +966,7 @@ function _processarAvaliacaoACSM(av, idade, sexo) {
     pa: String(av.pa || '').trim(),
     medidas: av.medidas || {},
     testes: testesLimpos,
+    ergometrico: av.ergometrico || {},
     postural: postural,
     obs: String(av.obs || '').trim()
   };
@@ -842,7 +1022,6 @@ function salvarAvaliacao(token, emailAluno, av) {
       sh.appendRow([reg.id, emailAluno, reg.data, JSON.stringify(reg)]);
     }
 
-    // Atualiza sexo biológico no cadastro do aluno
     var shAl = _aba('Alunos', ['email', 'nome', 'apelido', 'idade', 'sexo', 'bio', 'foto', 'criadoEm']);
     shAl.getRange(aluno.row, 5).setValue(reg.sexo);
 
@@ -886,7 +1065,8 @@ function listarAlunos(token) {
     var dadosAn = shAn.getDataRange().getValues();
     var mapAn = {};
     for (var i = 1; i < dadosAn.length; i++) {
-      mapAn[String(dadosAn[i][0]).trim().toLowerCase()] = true;
+      var emA = String(dadosAn[i][0]).trim().toLowerCase();
+      if (emA) mapAn[emA] = true;
     }
 
     var shPq = _aba('Parq', ['email', 'data', 'temSim', 'respostasJson']);
@@ -894,20 +1074,24 @@ function listarAlunos(token) {
     var mapPq = {};
     for (var j = 1; j < dadosPq.length; j++) {
       var emP = String(dadosPq[j][0]).trim().toLowerCase();
-      mapPq[emP] = {
-        ok: true,
-        alerta: dadosPq[j][2] === true || String(dadosPq[j][2]).toUpperCase() === 'TRUE'
-      };
+      if (emP) {
+        var alerta = dadosPq[j][2] === true || String(dadosPq[j][2]).toUpperCase() === 'TRUE';
+        mapPq[emP] = { ok: true, alerta: alerta };
+      }
     }
 
-    var shTr = _aba('Treinos', ['email', 'dia', 'ordem', 'exercicio', 'series', 'descanso', 'obs', 'foto', 'video']);
+    var shTr = _aba('PastasTreino', ['id', 'email', 'nome', 'dataInicio', 'dataFim', 'fichasJson', 'criadoEm']);
     var dadosTr = shTr.getDataRange().getValues();
-    var mapTrDias = {};
+    var hojeStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+    var mapTrPastas = {};
     for (var k = 1; k < dadosTr.length; k++) {
-      var emT = String(dadosTr[k][0]).trim().toLowerCase();
-      var diaT = String(dadosTr[k][1]).trim();
-      if (!mapTrDias[emT]) mapTrDias[emT] = {};
-      if (diaT) mapTrDias[emT][diaT] = true;
+      var emT = String(dadosTr[k][1]).trim().toLowerCase();
+      var dtFimT = dadosTr[k][4] instanceof Date
+        ? Utilities.formatDate(dadosTr[k][4], Session.getScriptTimeZone(), 'yyyy-MM-dd')
+        : String(dadosTr[k][4] || '').slice(0, 10);
+      if (emT && (!dtFimT || dtFimT >= hojeStr)) {
+        mapTrPastas[emT] = (mapTrPastas[emT] || 0) + 1;
+      }
     }
 
     var lista = [];
@@ -915,7 +1099,7 @@ function listarAlunos(token) {
       var em = String(dadosAl[r][0]).trim().toLowerCase();
       if (!em) continue;
       var pqInfo = mapPq[em] || { ok: false, alerta: false };
-      var diasCount = mapTrDias[em] ? Object.keys(mapTrDias[em]).length : 0;
+      var pastasCount = mapTrPastas[em] || 0;
       lista.push({
         email: em,
         nome: String(dadosAl[r][1] || ''),
@@ -927,7 +1111,7 @@ function listarAlunos(token) {
         anamneseOk: !!mapAn[em],
         parqOk: pqInfo.ok,
         parqAlerta: pqInfo.alerta,
-        diasComTreino: diasCount
+        diasComTreino: pastasCount
       });
     }
     return { ok: true, data: lista };
@@ -949,7 +1133,7 @@ function detalheAluno(token, emailAluno) {
       ok: true,
       data: {
         aluno: aluno,
-        treinos: _listarTreinosAluno(email),
+        pastas: _listarPastasAluno(email),
         avaliacoes: _listarAvaliacoesAluno(email),
         anamnese: _buscarAnamnese(email),
         parq: _buscarParq(email),
@@ -974,35 +1158,45 @@ function _escHtml(s) {
     .replace(/"/g, '&quot;');
 }
 
-function _gerarBlobPdfTreino(emailAlvo) {
+function _gerarBlobPdfTreino(emailAlvo, idPasta) {
   var aluno = _buscarAluno(emailAlvo);
   if (!aluno) throw new Error('Aluno não encontrado.');
-  var treinos = _listarTreinosAluno(emailAlvo);
-  if (!treinos.length) throw new Error('Este aluno ainda não possui treinos cadastrados.');
+  var pastas = _listarPastasAluno(emailAlvo);
+  var hoje = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  var selecionadas = idPasta
+    ? pastas.filter(function(p) { return p.id === idPasta; })
+    : pastas.filter(function(p) { return !p.dataFim || p.dataFim >= hoje; });
 
-  var porDia = {};
-  treinos.forEach(function(t) {
-    if (!porDia[t.dia]) porDia[t.dia] = [];
-    porDia[t.dia].push(t);
-  });
+  if (!selecionadas.length && pastas.length) selecionadas = [pastas[0]];
+  if (!selecionadas.length) throw new Error('Este aluno ainda não possui treinos cadastrados.');
 
   var blocos = '';
-  DIAS_SEMANA.forEach(function(dia) {
-    var l = porDia[dia];
-    if (!l || !l.length) return;
-    blocos += '<h2 style="background:#7A553A;color:#fff;padding:8px 14px;border-radius:8px;font-size:15px;margin:18px 0 8px">' + _escHtml(dia) + '</h2>';
-    blocos += '<table style="width:100%;border-collapse:collapse;font-size:12.5px">' +
-      '<tr style="background:#F3E9D7;color:#3B2A22"><th style="padding:7px;text-align:left;width:28px">#</th><th style="padding:7px;text-align:left">Exercício</th><th style="padding:7px;text-align:left;width:110px">Séries</th><th style="padding:7px;text-align:left;width:90px">Descanso</th><th style="padding:7px;text-align:left">Observações</th></tr>';
-    l.forEach(function(ex, idx) {
-      blocos += '<tr style="border-bottom:1px solid #DECAB2">' +
-        '<td style="padding:7px;font-weight:bold">' + (idx + 1) + '</td>' +
-        '<td style="padding:7px;font-weight:bold">' + _escHtml(ex.exercicio) + '</td>' +
-        '<td style="padding:7px">' + _escHtml(ex.series || '—') + '</td>' +
-        '<td style="padding:7px">' + _escHtml(ex.descanso || '—') + '</td>' +
-        '<td style="padding:7px;color:#6E5644">' + _escHtml(ex.obs || '') + '</td>' +
-      '</tr>';
+  selecionadas.forEach(function(pasta) {
+    var periodo = [];
+    if (pasta.dataInicio) periodo.push('Início: ' + _fmtDataBR(pasta.dataInicio));
+    if (pasta.dataFim) periodo.push('Término: ' + _fmtDataBR(pasta.dataFim));
+    blocos += '<div style="margin:18px 0 10px;padding:10px 14px;background:#EAE0CE;border-left:4px solid #7A553A;border-radius:6px">' +
+      '<div style="font-size:16px;font-weight:bold;color:#3B2A22">' + _escHtml(pasta.nome) + '</div>' +
+      (periodo.length ? '<div style="font-size:12px;color:#6E5644;margin-top:2px">' + _escHtml(periodo.join(' · ')) + '</div>' : '') +
+    '</div>';
+
+    (pasta.fichas || []).forEach(function(ficha) {
+      var l = ficha.exercicios || [];
+      if (!l.length) return;
+      blocos += '<h2 style="background:#7A553A;color:#fff;padding:8px 14px;border-radius:8px;font-size:14px;margin:12px 0 6px">' + _escHtml(ficha.nome) + '</h2>';
+      blocos += '<table style="width:100%;border-collapse:collapse;font-size:12.5px">' +
+        '<tr style="background:#F3E9D7;color:#3B2A22"><th style="padding:7px;text-align:left;width:28px">#</th><th style="padding:7px;text-align:left">Exercício</th><th style="padding:7px;text-align:left;width:110px">Séries</th><th style="padding:7px;text-align:left;width:90px">Descanso</th><th style="padding:7px;text-align:left">Observações</th></tr>';
+      l.forEach(function(ex, idx) {
+        blocos += '<tr style="border-bottom:1px solid #DECAB2">' +
+          '<td style="padding:7px;font-weight:bold">' + (idx + 1) + '</td>' +
+          '<td style="padding:7px;font-weight:bold">' + _escHtml(ex.exercicio) + '</td>' +
+          '<td style="padding:7px">' + _escHtml(ex.series || '—') + '</td>' +
+          '<td style="padding:7px">' + _escHtml(ex.descanso || '—') + '</td>' +
+          '<td style="padding:7px;color:#6E5644">' + _escHtml(ex.obs || '') + '</td>' +
+        '</tr>';
+      });
+      blocos += '</table>';
     });
-    blocos += '</table>';
   });
 
   var html = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="font-family:Helvetica,Arial,sans-serif;color:#3B2A22;padding:20px">' +
@@ -1018,11 +1212,11 @@ function _gerarBlobPdfTreino(emailAlvo) {
   return blob;
 }
 
-function baixarPdf(token, emailAlvo) {
+function baixarPdf(token, emailAlvo, idPasta) {
   try {
     var auth = _validarSessao(token);
     var alvo = auth.admin && emailAlvo ? String(emailAlvo).trim().toLowerCase() : auth.email;
-    var blob = _gerarBlobPdfTreino(alvo);
+    var blob = _gerarBlobPdfTreino(alvo, idPasta || '');
     return {
       ok: true,
       data: {
@@ -1035,12 +1229,12 @@ function baixarPdf(token, emailAlvo) {
   }
 }
 
-function enviarPdf(token, emailAlvo) {
+function enviarPdf(token, emailAlvo, idPasta) {
   try {
     var auth = _validarSessao(token);
     var alvo = auth.admin && emailAlvo ? String(emailAlvo).trim().toLowerCase() : auth.email;
     var aluno = _buscarAluno(alvo);
-    var blob = _gerarBlobPdfTreino(alvo);
+    var blob = _gerarBlobPdfTreino(alvo, idPasta || '');
     MailApp.sendEmail({
       to: alvo,
       subject: 'Meira Wellness — Sua planilha de treino atualizada',
